@@ -22,6 +22,24 @@ const EXTENDED_CHARS = [
   { n: 8, name: 'Diplomat', pic: 'character18', replaces: 'Warlord' }
 ];
 
+// Card art, one small image per card: { castle: url, character1: url, … }
+const CARD_ART = Object.fromEntries(
+  Object.entries(import.meta.glob('./assets/cards/*.webp', { eager: true, import: 'default' }))
+    .map(([path, url]) => [path.match(/([^/]+)\.webp$/)[1], url])
+);
+
+// Fetch all art up front so a card never waits for the network when it appears.
+// The references are kept so the browser doesn't drop the images.
+const preloadedArt = [];
+function preloadArt() {
+  if (preloadedArt.length) return;
+  Object.values(CARD_ART).forEach(url => {
+    const img = new Image();
+    img.src = url;
+    preloadedArt.push(img);
+  });
+}
+
 const RULES_URL = 'https://images-cdn.fantasyflightgames.com/filer_public/f2/e7/f2e74a36-bed7-4a38-aff4-c2e968a1c369/citadels-rules-english.pdf';
 
 // Card/character descriptions are "Name. Rules text." — split them apart.
@@ -419,8 +437,12 @@ function CardTip({ info }) {
 
 const ViewerContext = createContext(() => {});
 
-// A sprite cell rendered at any size: the sprite math is calibrated for a
-// 180×240 box, so the sprite stays at that size and is scaled down with a
+function CardArt({ name }) {
+  const url = CARD_ART[name];
+  return <span className="sprite" style={url ? { backgroundImage: `url("${url}")` } : undefined} />;
+}
+
+// Card art at any size: the art box is always 180×240 and is scaled down with a
 // transform; the outer box takes the scaled size (via --s, set per size class).
 function CardFace({ sprite, back = false }) {
   if (back) {
@@ -436,7 +458,7 @@ function CardFace({ sprite, back = false }) {
   }
   return (
     <span className="cardface" aria-hidden="true">
-      <span className={`sprite ${sprite}`} />
+      <CardArt name={sprite} />
     </span>
   );
 }
@@ -542,7 +564,7 @@ function CardViewer({ info, onClose }) {
     <div className="viewer-backdrop" onClick={onBackdrop}>
       <div className="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-title" onClick={e => e.stopPropagation()}>
         <span className="cardface viewer-face" style={{ '--s': scale }} aria-hidden="true">
-          <span className={`sprite ${info.sprite}`} />
+          <CardArt name={info.sprite} />
         </span>
         <div className="viewer-text">
           <h2 id="viewer-title">{info.title}</h2>
@@ -1382,6 +1404,8 @@ export default function App() {
   }
   const game = gameRef.current;
   const update = useCallback(() => forceUpdate(), []);
+
+  useEffect(preloadArt, []);
 
   // Restore the log of a resumed game; a fresh game starts with an empty log.
   const [log, setLog] = useState(() => (game.phazeIsStart ? [] : loadLog()));

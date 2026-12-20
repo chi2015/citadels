@@ -1,39 +1,12 @@
 /* ═══════════════════════════════════════════════════════════════════════════
  * CITADELS — Design System
  *
- * Sprite sheet: sprite-new.png  3072 × 16384 px
- * Grid: 4 cols × 16 rows, each cell exactly 768 × 1024 px (3:4 ratio)
- *
- * Layout map:
- * Row  0: character1(Assassin)   character11(Witch)     character12(Tax)       character2(Thief)
- * Row  1: character3(Magician)   character13(Wizard)    character14(Emperor)   character4(King)
- * Row  2: character15(Abbot)     character5(Bishop)     character16(Alchemist) character6(Merchant)
- * Row  3: character7(Architect)  character17(Navigator) character18(Diplomat)  character8(Warlord)
- * Row  4: ballroom               barracks               faceup(card-back)      castle
- * Row  5: cathedral              card(UI icon)          church                 gold(UI icon)
- * Row  6: crown(UI icon)         warehouse              dragongate             factory
- * Row  7: fortress               fountain               graveyard              greatwall
- * Row  8: harbour                hospital               treasury               keep
- * Row  9: lab                    library                lighthouse             domain
- * Row 10: maproom                market                 city                   monastery
- * Row 11: museum                 observatory            palace                 park
- * Row 12: poorhouse              armory                 prison                 quarry
- * Row 13: school                 tavern                 temple                 throneroom
- * Row 14: belltower              townhall               store                  university
- * Row 15: watchtower             workshop               [empty]                [empty]
- *
- * Each character/district cell's art is 405 × 540 px anchored top-left in
- * its 768×1024 cell (the rest is transparent), so card sprites scale off
- * that content box: at a 180 × 240 display size
- *     background-size: 1365.333px 7281.778px
- *     position:        -(col × 341.333)px  -(row × 455.111)px
- *
- * The coin, crown and faceup cells have an opaque white matte, so the UI no
- * longer uses them — those icons are inline SVGs in App.jsx.
+ * Card art: one 405×540 WebP per card in src/assets/cards/, named after the
+ * district or character (cut from art/sprite-new.png). Keep them separate: a
+ * single sheet of all cards decodes to ~200 MB and stalls taps on phones.
  *
  * Every card is rendered at the calibrated 180×240 and visually scaled with
- * a transform inside a .cardface box sized by --s (see CARD FACE below), so
- * the sprite math above never changes with card size.
+ * a transform inside a .cardface box sized by --s (see CARD FACE below).
  * ═══════════════════════════════════════════════════════════════════════════*/
 
 @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&display=swap');
@@ -73,17 +46,8 @@
   --color-unique:   #9c27b0;
 
   /* Sprite */
-  --sprite-url: url('/sprite-new.png');
   --card-w:    180px;
   --card-h:    240px;
-  --card-bg-w: 1365.333px;   /* 3072 × 180/405 */
-  --card-bg-h: 7281.778px;   /* 16384 × 180/405 */
-  --char-w:    180px;
-  --char-h:    240px;
-  --char-bg-w: 1365.333px;
-  --char-bg-h: 7281.778px;
-  --cell-bg-w: 720px;        /* 3072 × 180/768 (edge-to-edge cells) */
-  --cell-bg-h: 3840px;
 
   /* Card display scales (× 180×240). Mobile values; see media queries. */
   --s-track: 0.17;
@@ -254,120 +218,14 @@ input[type="text"]::placeholder { color: var(--color-text-dim); }
  * SPRITE BASE
  * ═══════════════════════════════════════════════════════════════════════════*/
 .sprite {
-  background-image:  var(--sprite-url);
   background-repeat: no-repeat;
-  background-size:   var(--card-bg-w) var(--card-bg-h);
+  background-size:   100% 100%;
   background-color:  var(--color-surface);
   width:  var(--card-w);
   height: var(--card-h);
   display: block;
   flex-shrink: 0;
 }
-
-/* ─ District card positions (content-based pitch: col × 341.333, row × 455.111) ─ */
-/* Row 4 */
-.sprite.ballroom    { background-position: calc(  0 * -341.333px) calc(  4 * -455.111px); }
-.sprite.barracks    { background-position: calc(  1 * -341.333px) calc(  4 * -455.111px); }
-.sprite.faceup      { background-position: calc(  2 * -180px) calc(  4 * -240px); }
-.sprite.castle      { background-position: calc(  3 * -341.333px) calc(  4 * -455.111px); }
-/* Row 5 */
-.sprite.cathedral   { background-position: calc(  0 * -341.333px) calc(  5 * -455.111px); }
-.sprite.church      { background-position: calc(  2 * -341.333px) calc(  5 * -455.111px); }
-/* Row 6 */
-.sprite.warehouse   { background-position: calc(  1 * -341.333px) calc(  6 * -455.111px); }
-.sprite.dragongate  { background-position: calc(  2 * -341.333px) calc(  6 * -455.111px); }
-.sprite.factory     { background-position: calc(  3 * -341.333px) calc(  6 * -455.111px); }
-/* Row 7 */
-.sprite.fortress    { background-position: calc(  0 * -341.333px) calc(  7 * -455.111px); }
-.sprite.fountain    { background-position: calc(  1 * -341.333px) calc(  7 * -455.111px); }
-.sprite.graveyard   { background-position: calc(  2 * -341.333px) calc(  7 * -455.111px); }
-.sprite.greatwall   { background-position: calc(  3 * -341.333px) calc(  7 * -455.111px); }
-/* Row 8 */
-.sprite.harbour     { background-position: calc(  0 * -341.333px) calc(  8 * -455.111px); }
-.sprite.hospital    { background-position: calc(  1 * -341.333px) calc(  8 * -455.111px); }
-.sprite.treasury    { background-position: calc(  2 * -341.333px) calc(  8 * -455.111px); }
-.sprite.keep        { background-position: calc(  3 * -341.333px) calc(  8 * -455.111px); }
-/* Row 9 */
-.sprite.lab         { background-position: calc(  0 * -341.333px) calc(  9 * -455.111px); }
-.sprite.library     { background-position: calc(  1 * -341.333px) calc(  9 * -455.111px); }
-.sprite.lighthouse  { background-position: calc(  2 * -341.333px) calc(  9 * -455.111px); }
-.sprite.domain      { background-position: calc(  3 * -341.333px) calc(  9 * -455.111px); }
-/* Row 10 */
-.sprite.maproom     { background-position: calc(  0 * -341.333px) calc( 10 * -455.111px); }
-.sprite.market      { background-position: calc(  1 * -341.333px) calc( 10 * -455.111px); }
-.sprite.city        { background-position: calc(  2 * -341.333px) calc( 10 * -455.111px); }
-.sprite.monastery   { background-position: calc(  3 * -341.333px) calc( 10 * -455.111px); }
-/* Row 11 */
-.sprite.museum      { background-position: calc(  0 * -341.333px) calc( 11 * -455.111px); }
-.sprite.observatory { background-position: calc(  1 * -341.333px) calc( 11 * -455.111px); }
-.sprite.palace      { background-position: calc(  2 * -341.333px) calc( 11 * -455.111px); }
-.sprite.park        { background-position: calc(  3 * -341.333px) calc( 11 * -455.111px); }
-/* Row 12 */
-.sprite.poorhouse   { background-position: calc(  0 * -341.333px) calc( 12 * -455.111px); }
-.sprite.armory      { background-position: calc(  1 * -341.333px) calc( 12 * -455.111px); }
-.sprite.prison      { background-position: calc(  2 * -341.333px) calc( 12 * -455.111px); }
-.sprite.quarry      { background-position: calc(  3 * -341.333px) calc( 12 * -455.111px); }
-/* Row 13 */
-.sprite.school      { background-position: calc(  0 * -341.333px) calc( 13 * -455.111px); }
-.sprite.tavern      { background-position: calc(  1 * -341.333px) calc( 13 * -455.111px); }
-.sprite.temple      { background-position: calc(  2 * -341.333px) calc( 13 * -455.111px); }
-.sprite.throneroom  { background-position: calc(  3 * -341.333px) calc( 13 * -455.111px); }
-/* Row 14 */
-.sprite.belltower   { background-position: calc(  0 * -341.333px) calc( 14 * -455.111px); }
-.sprite.townhall    { background-position: calc(  1 * -341.333px) calc( 14 * -455.111px); }
-.sprite.store       { background-position: calc(  2 * -341.333px) calc( 14 * -455.111px); }
-.sprite.university  { background-position: calc(  3 * -341.333px) calc( 14 * -455.111px); }
-/* Row 15 */
-.sprite.watchtower  { background-position: calc(  0 * -341.333px) calc( 15 * -455.111px); }
-.sprite.workshop    { background-position: calc(  1 * -341.333px) calc( 15 * -455.111px); }
-
-/* ═══════════════════════════════════════════════════════════════════════════
- * CHARACTER CARD SPRITES — display 180 × 240 px
- * Identified by character class names — never overlap with district names.
- * Content-based (scale = 180/405): background-size 1365.333px 7281.778px
- * position: -(col×341.333)px -(row×455.111)px
- * ═══════════════════════════════════════════════════════════════════════════*/
-.sprite.character1,  .sprite.character2,  .sprite.character3,  .sprite.character4,
-.sprite.character5,  .sprite.character6,  .sprite.character7,  .sprite.character8,
-.sprite.character11, .sprite.character12, .sprite.character13, .sprite.character14,
-.sprite.character15, .sprite.character16, .sprite.character17, .sprite.character18,
-.sprite.faceup {
-  background-size: var(--char-bg-w) var(--char-bg-h);
-  width:  var(--char-w);
-  height: var(--char-h);
-}
-
-/* .sprite.faceup is painted edge-to-edge (unlike the character portraits
- * above), so it must override back to the cell-based background-size —
- * otherwise it'd inherit the content-based --char-bg-w/h and zoom into
- * just its own top-left corner. Its position rule below already uses the
- * matching cell-based pitch (-180px/-240px). */
-.sprite.faceup {
-  background-size: var(--cell-bg-w) var(--cell-bg-h);
-}
-
-/* Row 0 — characters */
-.sprite.character1  { background-position: calc(  0 * -341.333px) calc(  0 * -455.111px); }
-.sprite.character11 { background-position: calc(  1 * -341.333px) calc(  0 * -455.111px); }
-.sprite.character12 { background-position: calc(  2 * -341.333px) calc(  0 * -455.111px); }
-.sprite.character2  { background-position: calc(  3 * -341.333px) calc(  0 * -455.111px); }
-/* Row 1 */
-.sprite.character3  { background-position: calc(  0 * -341.333px) calc(  1 * -455.111px); }
-.sprite.character13 { background-position: calc(  1 * -341.333px) calc(  1 * -455.111px); }
-.sprite.character14 { background-position: calc(  2 * -341.333px) calc(  1 * -455.111px); }
-.sprite.character4  { background-position: calc(  3 * -341.333px) calc(  1 * -455.111px); }
-/* Row 2 */
-.sprite.character15 { background-position: calc(  0 * -341.333px) calc(  2 * -455.111px); }
-.sprite.character5  { background-position: calc(  1 * -341.333px) calc(  2 * -455.111px); }
-.sprite.character16 { background-position: calc(  2 * -341.333px) calc(  2 * -455.111px); }
-.sprite.character6  { background-position: calc(  3 * -341.333px) calc(  2 * -455.111px); }
-/* Row 3 */
-.sprite.character7  { background-position: calc(  0 * -341.333px) calc(  3 * -455.111px); }
-.sprite.character17 { background-position: calc(  1 * -341.333px) calc(  3 * -455.111px); }
-.sprite.character18 { background-position: calc(  2 * -341.333px) calc(  3 * -455.111px); }
-.sprite.character8  { background-position: calc(  3 * -341.333px) calc(  3 * -455.111px); }
-/* faceup card-back — row 4, col 2 */
-.sprite.faceup      { background-position: calc(  2 * -180px) calc(  4 * -240px); }
 
 /* ═══════════════════════════════════════════════════════════════════════════
  * ICONS (inline SVG)
