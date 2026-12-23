@@ -22,6 +22,15 @@ const EXTENDED_CHARS = [
   { n: 8, name: 'Diplomat', pic: 'character18', replaces: 'Warlord' }
 ];
 
+// Optional 9th character: both are rank 9, so at most one is used.
+// `n` is its key in the game's `extended` list (see Characters.js).
+const RANK9_CHARS = [
+  { n: 9, name: 'Queen', pic: 'character19' },
+  { n: 10, name: 'Artist', pic: 'character20' }
+];
+const RANK9_KEYS = RANK9_CHARS.map(ch => ch.n);
+const NO_EXTENDED = { 1: false, 2: false, 3: false, 4: false, 5: false, 6: false, 7: false, 8: false, 9: false, 10: false };
+
 // Card art, one small image per card: { castle: url, character1: url, … }
 const CARD_ART = Object.fromEntries(
   Object.entries(import.meta.glob('./assets/cards/*.webp', { eager: true, import: 'default' }))
@@ -57,8 +66,9 @@ function districtInfo(card) {
   return {
     sprite: card.name,
     title: title || card.name,
-    meta: `Cost ${card.cost} · ${COLOR_LABEL[card.color] || 'District'}`,
-    desc
+    meta: `Cost ${card.cost}${card.beautified ? ' (beautified +1)' : ''} · ${COLOR_LABEL[card.color] || 'District'}`,
+    desc,
+    beautified: !!card.beautified
   };
 }
 
@@ -114,7 +124,9 @@ function diplomatTarget(swapper, owner, d) {
 
 // Mirrors Player.score so the total can be explained line by line.
 function scoreRows(p) {
-  const rows = [['Districts', p.districts.reduce((s, d) => s + d.cost, 0)]];
+  const beautified = p.districts.filter(d => d.beautified).length;
+  const rows = [['Districts', p.districts.reduce((s, d) => s + d.cost, 0) - beautified]];
+  if (beautified) rows.push(['Beautified (Artist)', beautified]);
   const fountain = p.hasDistrict('fountain');
   if (fountain) {
     const purple = p.districts.filter(d => d.color === 'purple' || d.color === 'city').length;
@@ -183,12 +195,20 @@ function takeSnapshot(game) {
   s.active = game.activePlayer;
   s.players = [game.player1, game.player2].map(p => ({
     p, coins: p.coins, cards: p.cards.length, districts: [...p.districts],
+    beautified: p.districts.filter(d => d.beautified),
     crown: p.has_crown, toClose: p.districts_to_close, closed: p.closed
   }));
   s.chars = game.characters.content.map(c => ({ c, state: c.state, status: c.status, owner: c.player }));
+  s.lastNumber = game.characters.lastNumber;
   s.cc = game.currentCharacter;
   s.ccHandle = game.currentCharacter ? game.currentCharacter.handle_player : null;
   return s;
+}
+
+// " · Queen set aside face up" when a 9th character is in play.
+function faceUpNote(game) {
+  const up = game.openDiscarded;
+  return up.length ? ` · ${up.map(c => `${c.number}. ${characterName(c)}`).join(', ')} set aside face up` : '';
 }
 
 function describeChanges(prev, cur, game) {
@@ -247,6 +267,9 @@ function describeChanges(prev, cur, game) {
       else if (actor && actor !== p) act(actor, `destroyed ${whose(p)} ${districtName(d)}`);
       else act(p, `lost ${districtName(d)}`);
     });
+    cp.beautified.forEach(d => {
+      if (pp.districts.includes(d) && !pp.beautified.includes(d)) act(p, `beautified ${districtName(d)}`);
+    });
     const gold = cp.coins - pp.coins + builtCost;
     if (gold) res.get(p).push(gold > 0 ? `+${gold} gold` : `−${-gold} gold`);
     const cards = cp.cards - pp.cards + builtCount;
@@ -278,9 +301,10 @@ function describeChanges(prev, cur, game) {
   if (prev.phase === 'action' || cur.phase === 'action') {
     const prevNum = prev.phase === 'action' && prev.cc ? prev.cc.number : 0;
     const inAction = cur.phase === 'action' && cur.cc;
-    const curNum = inAction ? cur.cc.number : 9;
+    const last = prev.lastNumber || 8;
+    const curNum = inAction ? cur.cc.number : last + 1;
     if (curNum !== prevNum) {
-      for (let n = prevNum + 1; n < curNum && n <= 8; n++) {
+      for (let n = prevNum + 1; n < curNum && n <= last; n++) {
         const pc = prev.chars.find(x => x.c.number === n);
         if (!pc) continue;
         const nm = characterName(pc.c);
@@ -294,6 +318,7 @@ function describeChanges(prev, cur, game) {
         let text = `${c.number}. ${characterName(c)} is called — ${owner ? (owner === p1 ? 'your turn' : `${owner.name}’s turn`) : 'not in play'}`;
         if (c.state === 'robbed') text += ' · the Thief takes their gold';
         if (c.state === 'bewitched') text += ' · bewitched';
+        if (c.isQueen && c.queen_paid) text += ' · +3 gold for holding the King';
         out.push({ kind: 'call', text });
       }
     }
@@ -301,7 +326,7 @@ function describeChanges(prev, cur, game) {
 
   if (prev.phase === 'action' && cur.phase === 'choose') {
     const crown = cur.players.find(x => x.crown);
-    out.push({ kind: 'round', text: `New round — ${crown ? (crown.p === p1 ? 'you hold' : `${crown.p.name} holds`) : 'nobody holds'} the crown` });
+    out.push({ kind: 'round', text: `New round — ${crown ? (crown.p === p1 ? 'you hold' : `${crown.p.name} holds`) : 'nobody holds'} the crown${faceUpNote(game)}` });
   }
   if (prev.phase !== 'end' && cur.phase === 'end') {
     out.push({
@@ -505,7 +530,8 @@ function Card({
     disabled ? 'is-disabled' : '',
     selected ? 'is-selected' : '',
     current ? 'is-current' : '',
-    isNew ? 'is-new' : ''
+    isNew ? 'is-new' : '',
+    !back && info && info.beautified ? 'is-beautified' : ''
   ].filter(Boolean).join(' ');
 
   const tip = !back && info && canHover ? <CardTip info={info} /> : null;
@@ -529,6 +555,9 @@ function Card({
       >
         {note && <span className="card-note">{note}</span>}
         <CardFace sprite={info && info.sprite} back={back} />
+        {!back && info && info.beautified && (
+          <span className="card-flair" aria-hidden="true" title="Beautified: +1 cost and point">✦</span>
+        )}
         {badge && <span className={`card-badge badge-${badge.tone || 'muted'}`}>{badge.text}</span>}
         {(variant.includes('is-discard') || variant.includes('is-target')) && (
           <span className="card-mark" aria-hidden="true">{variant.includes('is-target') ? '⌖' : '✕'}</span>
@@ -678,7 +707,15 @@ function StartScreen({ game, onStart, onSetExtended, onRandomExtended, error,
   gameName, setGameName, yourName, setYourName, robotName, setRobotName,
   extendedChars, setExtendedChars }) {
 
-  const selected = Object.values(extendedChars).filter(Boolean).length;
+  const swaps = EXTENDED_CHARS.filter(ch => extendedChars[ch.n]).length;
+  const selected = swaps + RANK9_CHARS.filter(ch => extendedChars[ch.n]).length;
+  // Selecting one rank-9 character clears the other.
+  const toggleRank9 = (n) => setExtendedChars(prev => {
+    const next = { ...prev };
+    RANK9_KEYS.forEach(k => { next[k] = false; });
+    next[n] = !prev[n];
+    return next;
+  });
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -719,9 +756,9 @@ function StartScreen({ game, onStart, onSetExtended, onRandomExtended, error,
             <fieldset className="extended-block">
               <legend>Extended characters</legend>
               <div className="extended-head">
-                <span className={`ext-counter${selected > 2 ? ' is-warn' : ''}${selected === 0 ? ' is-empty' : ''}`} aria-live="polite">
+                <span className={`ext-counter${swaps > 2 ? ' is-warn' : ''}${selected === 0 ? ' is-empty' : ''}`} aria-live="polite">
                   {selected === 0 ? 'Pick at least one'
-                    : selected > 2 ? `${selected} selected — more than 2 makes the game unbalanced`
+                    : swaps > 2 ? `${swaps} swapped — more than 2 makes the game unbalanced`
                       : `${selected} selected`}
                 </span>
                 <button type="button" className="btn-quiet btn-small" onClick={onRandomExtended}>Random</button>
@@ -739,6 +776,26 @@ function StartScreen({ game, onStart, onSetExtended, onRandomExtended, error,
                     <span className="card-xs ext-face"><CardFace sprite={ch.pic} /></span>
                     <span className="ext-name">{ch.name}</span>
                     <span className="ext-swap">↔ {ch.replaces}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="ext-sub">
+                <span className="ext-sub-title">9th character — pick one or none</span>
+                <span className="ext-sub-note">Acts after the Warlord / Diplomat. With 9 characters, 2 are set aside each round: 1 face up, 1 face down.</span>
+              </div>
+              <div className="ext-grid">
+                {RANK9_CHARS.map(ch => (
+                  <button
+                    type="button"
+                    key={ch.n}
+                    className={`ext-toggle${extendedChars[ch.n] ? ' is-on' : ''}`}
+                    aria-pressed={!!extendedChars[ch.n]}
+                    aria-label={`${ch.name}, adds a 9th character`}
+                    onClick={() => toggleRank9(ch.n)}
+                  >
+                    <span className="card-xs ext-face"><CardFace sprite={ch.pic} /></span>
+                    <span className="ext-name">{ch.name}</span>
+                    <span className="ext-swap">+ rank 9</span>
                   </button>
                 ))}
               </div>
@@ -821,6 +878,9 @@ function getPrompt(game, handMode) {
     const any = p1.cards.some(c => c.status === 'in_hand' && !isDuplicate(p1, c) && buildCost(p1, c) <= p1.coins);
     if (any) tasks.push('Build a district from your hand');
   }
+  if (!blocked && cc.isArtist && cc.took > 0 && cc.canBeautifyMore && p1.coins > 0 && p1.districts.some(d => !d.beautified)) {
+    tasks.push(`Beautify your districts (optional) — 1 gold each, ${cc.max_beautify - cc.beautify_count} left`);
+  }
   if (!blocked && cc.isWarlordAndHuman && !cc.destroyed && p2.districts.length) tasks.push(`Destroy a ${p2.name} district (optional)`);
   if (!blocked && cc.isDiplomatAndHuman && !cc.swapped) {
     tasks.push(p1.districtOnSwap ? `Now pick the ${p2.name} district you want`
@@ -851,13 +911,15 @@ function CharacterTrack({ game }) {
   const cc = game.currentCharacter;
   const inAction = game.phazeIsAction && cc;
   return (
-    <ol className="track" aria-label="Characters in calling order">
+    <ol className="track" aria-label="Characters in calling order" style={{ '--track-n': chars.length }}>
       {chars.map(c => {
         const called = inAction && c.number < cc.number;
         const current = inAction && cc === c;
         let owner = '';
         let ownerClass = '';
+        let ownerLong = 'Not in play';
         if (c.player === game.player1) { owner = 'You'; ownerClass = 'owner-you'; }
+        else if (c.open_discarded) { owner = 'Face up, out'; ownerClass = 'owner-none is-face-up'; ownerLong = 'Face up · out'; }
         else if (c.revealed && (c.status === 'discarded' || !c.player)) { owner = 'Not in play'; ownerClass = 'owner-none'; }
         else if (c.revealed && c.player) { owner = c.player.name; ownerClass = 'owner-robot'; }
         const st = stateNote(c);
@@ -877,8 +939,8 @@ function CharacterTrack({ game }) {
             </span>
             {owner && (
               <span className="track-owner" aria-hidden="true">
-                {ownerClass === 'owner-none'
-                  ? <><span className="owner-long">Not in play</span><span className="owner-short">Out</span></>
+                {ownerClass.startsWith('owner-none')
+                  ? <><span className="owner-long">{ownerLong}</span><span className="owner-short">Out</span></>
                   : owner}
               </span>
             )}
@@ -948,7 +1010,30 @@ function RobotStrip({ game, active, destroyTargets }) {
   );
 }
 
-function MyCity({ game, active, onSwapOwn }) {
+// Characters set aside at the start of the round: the face-down one, plus a
+// face-up one when a 9th character is in play.
+function SetAside({ game }) {
+  const up = game.openDiscarded;
+  return (
+    <div className="set-aside" aria-label="Characters set aside this round">
+      <span className="set-aside-title">Set aside this round</span>
+      <div className="set-aside-cards">
+        {up.map(c => (
+          <span key={c.number} className="set-aside-item">
+            <Card info={characterInfo(c)} size="xs" label={`${characterInfo(c).title}, set aside face up`} />
+            <span className="set-aside-label">Face up</span>
+          </span>
+        ))}
+        <span className="set-aside-item">
+          <Card back size="xs" label="A character set aside face down" />
+          <span className="set-aside-label">Face down</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function MyCity({ game, active, onSwapOwn, artist, onBeautify, showHint }) {
   const p = game.player1;
   const isNew = useNewTracker(p.districts);
   return (
@@ -966,6 +1051,23 @@ function MyCity({ game, active, onSwapOwn }) {
         </div>
         <div className="city-districts">
           {p.districts.length ? p.districts.map((d, i) => {
+            if (artist) {
+              const why = artist.beautifyBlocker(d);
+              return (
+                <Card
+                  key={i}
+                  info={districtInfo(d)}
+                  size="sm"
+                  isNew={isNew(d)}
+                  variant={why ? '' : 'is-action'}
+                  disabled={!!why && !d.beautified}
+                  badge={d.beautified ? { text: 'Beautified', tone: 'gold' } : why ? { text: why, tone: 'muted' } : { text: 'Beautify · 1', tone: 'gold' }}
+                  label={why ? undefined : `Beautify ${districtName(d)} for 1 gold`}
+                  onDisabledClick={() => showHint(`${districtName(d)}: ${why}.`)}
+                  onClick={why ? undefined : () => onBeautify(d)}
+                />
+              );
+            }
             const swappable = onSwapOwn && !p.districtOnSwap;
             return (
               <Card
@@ -1140,6 +1242,12 @@ function GameBoard({ game, update, log }) {
       if (cc && cc.isWarlord) cc.destroy(game, p2, district);
     });
   };
+  const handleBeautify = (district) => {
+    act(() => {
+      if (game.activePlayer !== p1 || game.player1Blocked) return;
+      if (cc && cc.isArtist) cc.beautify(game, district);
+    });
+  };
   const handleSwap = (district) => {
     act(() => {
       if (game.activePlayer !== p1 || game.player1Blocked) return;
@@ -1150,6 +1258,8 @@ function GameBoard({ game, update, log }) {
   const warlordMode = myAction && !blocked && cc.isWarlordAndHuman && !cc.destroyed && p2.districts.length > 0;
   const diplomatMode = myAction && !blocked && cc.isDiplomatAndHuman && !cc.swapped;
   const armoryMode = myAction && p1.exploding;
+  const artistMode = myAction && !blocked && cc.isArtist && cc.handle_player === p1 && cc.took > 0 &&
+    !game.deck.cards_on_choose && cc.canBeautifyMore && p1.districts.length > 0;
 
   // ── centre content ──
   let choice = null;
@@ -1209,14 +1319,14 @@ function GameBoard({ game, update, log }) {
     );
 
     if (!blocked && cc.isAssassin && !cc.assassinated) {
-      parts.push(charTargets(c => !c.isAssassin, () => true, c => cc.assassinate(c), 'Assassinate'));
+      parts.push(charTargets(c => !c.isAssassin && !c.open_discarded, () => true, c => cc.assassinate(c), 'Assassinate'));
     }
     if (!blocked && cc.isWitch && !cc.bewitched) {
-      parts.push(charTargets(c => !c.isWitch, () => true, c => cc.bewitch(c), 'Bewitch'));
+      parts.push(charTargets(c => !c.isWitch && !c.open_discarded, () => true, c => cc.bewitch(c), 'Bewitch'));
     }
     if (!blocked && cc.isThief && !cc.robbed) {
       parts.push(charTargets(
-        c => !c.isThief,
+        c => !c.isThief && !c.open_discarded,
         c => c.number !== 1 && !c.isAssassinated && !c.isBewitched,
         c => cc.rob(c), 'Rob'
       ));
@@ -1360,10 +1470,20 @@ function GameBoard({ game, update, log }) {
       <section className={`center who-${prompt.who}${ts.robot ? ' is-waiting' : ''}`} aria-label="Current turn">
         <PromptBar prompt={prompt} />
         <CharacterTrack game={game} />
-        <div className="center-main">{choice}</div>
+        <div className="center-main">
+          {choice}
+          {(game.phazeIsChoose || game.phazeIsDiscard) && <SetAside game={game} />}
+        </div>
       </section>
 
-      <MyCity game={game} active={ts.human} onSwapOwn={diplomatMode && !p1.districtOnSwap ? handleSwap : null} />
+      <MyCity
+        game={game}
+        active={ts.human}
+        onSwapOwn={diplomatMode && !p1.districtOnSwap ? handleSwap : null}
+        artist={artistMode ? cc : null}
+        onBeautify={handleBeautify}
+        showHint={showHint}
+      />
 
       <Hand
         game={game}
@@ -1391,7 +1511,7 @@ export default function App() {
   const [gameName, setGameName] = useState('');
   const [yourName, setYourName] = useState('');
   const [robotName, setRobotName] = useState('');
-  const [extendedChars, setExtendedChars] = useState({ 1: false, 2: false, 3: false, 4: false, 5: false, 6: false, 7: false, 8: false });
+  const [extendedChars, setExtendedChars] = useState(NO_EXTENDED);
   const [startError, setStartError] = useState('');
   const [viewing, setViewing] = useState(null);
   const [gameKey, setGameKey] = useState(0);
@@ -1434,7 +1554,7 @@ export default function App() {
     if (!prev) return;
     if (prev.phase === 'start' && cur.phase !== 'start' && cur.players) {
       const crown = cur.players.find(x => x.crown);
-      setLog([{ id: ++logSeq, kind: 'round', text: `New game — ${crown && crown.p === game.player1 ? 'you hold' : `${game.player2.name} holds`} the crown` }]);
+      setLog([{ id: ++logSeq, kind: 'round', text: `New game — ${crown && crown.p === game.player1 ? 'you hold' : `${game.player2.name} holds`} the crown${faceUpNote(game)}` }]);
       return;
     }
     const events = describeChanges(prev, cur, game);
@@ -1473,8 +1593,10 @@ export default function App() {
     const genArr = [1, 2, 3, 4, 5, 6, 7, 8];
     const extCnt = Math.random() < 0.5 ? 6 : 7;
     for (let i = 0; i < extCnt; i++) genArr.splice(Math.floor(Math.random() * genArr.length), 1);
-    const newExt = { 1: false, 2: false, 3: false, 4: false, 5: false, 6: false, 7: false, 8: false };
+    const newExt = { ...NO_EXTENDED };
     genArr.forEach(n => { newExt[n] = true; });
+    // Half the time, add one of the rank-9 characters too.
+    if (Math.random() < 0.5) newExt[RANK9_KEYS[Math.floor(Math.random() * RANK9_KEYS.length)]] = true;
     setExtendedChars(newExt);
   };
 

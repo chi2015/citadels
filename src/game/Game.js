@@ -7,7 +7,7 @@ import { Strategy } from './Strategy.js';
 export class Game {
   constructor() {
     this.name = 'new game';
-    this.version = '2.1.0';
+    this.version = '2.2.0';
     this.player1 = null;
     this.player2 = null;
     this.player1_strategy = null;
@@ -309,7 +309,7 @@ export class Game {
   nextCharacter() {
     const character = this.currentCharacter;
     let n = !character ? 0 : character.number;
-    if (n === 8) {
+    if (n >= this.characters.lastNumber) {
       this.currentCharacter = null;
       if (this.first_full_city) {
         this.phaze = 'end';
@@ -335,9 +335,23 @@ export class Game {
     this.player2.characters = [];
     this.player1.possible_characters = [];
     this.player2.possible_characters = [];
-    const d = Math.floor(Math.random() * characters.length);
-    characters[d].status = 'discarded';
-    this.activePlayer.addToPossibleCharacters(characters[d]);
+    // With a 9th character, one more is set aside face up so the draft still
+    // runs on 7. Everyone sees it, so it isn't a "possible" enemy character.
+    // As in the board game, the rank-4 character (King) is never shown face up.
+    if (this.characters.hasNinth) {
+      const faceUpPool = characters.filter(c => c.number !== 4);
+      const up = faceUpPool[Math.floor(Math.random() * faceUpPool.length)];
+      up.status = 'discarded';
+      up.open_discarded = true;
+    }
+    const pool = characters.filter(c => c.status === 'in_round');
+    const down = pool[Math.floor(Math.random() * pool.length)];
+    down.status = 'discarded';
+    this.activePlayer.addToPossibleCharacters(down);
+  }
+
+  get openDiscarded() {
+    return this.characters ? this.characters.content.filter(c => c.open_discarded) : [];
   }
 
   checkAutoPlay() {

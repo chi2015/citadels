@@ -20,6 +20,9 @@ export class Character {
     this.pic_class = '';
     this.state = 'normal'; // normal, assassinated, robbed, bewitched
     this.revealed = false;
+    // Discarded face up at the start of the round (only with 9 characters):
+    // both players know it is out of play.
+    this.open_discarded = false;
     // subclass identifiers
     this.isAssassin = false;
     this.isThief = false;
@@ -31,6 +34,8 @@ export class Character {
     this.isEmperor = false;
     this.isNavigator = false;
     this.isDiplomat = false;
+    this.isQueen = false;
+    this.isArtist = false;
   }
 
   get canTake() { return true; }
@@ -251,6 +256,7 @@ export class Character {
     this.took = 0;
     this.taking = false;
     this.revealed = false;
+    this.open_discarded = false;
     this.built = 0;
     this.state = 'normal';
     this.status = 'in_round';
@@ -269,6 +275,7 @@ export class Character {
       player: this.player ? this.player.name : null,
       handle_player: this.handle_player ? this.handle_player.name : null,
       revealed: this.revealed,
+      open_discarded: this.open_discarded,
       took: this.took,
       taking: this.taking,
       built: this.built,
@@ -508,6 +515,7 @@ export class Warlord extends ColourCharacter {
       district.status = canGraveyard ? 'on_graveyard' : 'destroyed';
       if (canGraveyard) player_to.on_graveyard = true;
       if (district.name === 'belltower') player_to.cancelRing(game);
+      district.unbeautify();
       district.player = null;
       this.destroyed = true;
     }
@@ -758,4 +766,101 @@ export class Diplomat extends ColourCharacter {
   }
   resetParams() { super.resetParams(); this.swapped = false; }
   serialize() { return { ...super.serialize(), swapped: this.swapped }; }
+}
+
+// --- Rank 9 (extended, optional; at most one of them is in a game) ---
+// Called after the Warlord / Diplomat. With a 9th character in the roster each
+// round starts with 2 characters set aside: 1 face up and 1 face down.
+
+export const QUEEN_BONUS = 3;
+
+export class Queen extends Character {
+  constructor() {
+    super();
+    this.name = 'Queen';
+    this.desc = 'Queen. If you also hold the King, gain 3 gold when the Queen is called. If the King was assassinated, gain the 3 gold at the end of your turn instead.';
+    this.isQueen = true;
+    this.number = 9;
+    this.pic_class = 'character19';
+    this.queen_paid = false;
+  }
+
+  // The rank-4 character (King, or the Emperor that replaces him).
+  king(game) { return game.characters.content.find(c => c.number === 4) || null; }
+
+  // Queen and King in the same player's hand this round.
+  withKing(game) {
+    const king = this.king(game);
+    return !!(king && king.status === 'in_hand' && this.player && king.player === this.player);
+  }
+
+  // Gold due right away when she is called: King held and alive.
+  _payAtReveal(game) {
+    if (this.queen_paid || !this.withKing(game)) return;
+    if (this.king(game).state === 'assassinated') return; // paid at end of turn instead
+    this.handle_player.coins += QUEEN_BONUS;
+    this.queen_paid = true;
+  }
+
+  reveal(game) {
+    const playing = this.status === 'in_hand' && this.state !== 'assassinated';
+    super.reveal(game);
+    // A bewitched Queen pays the Witch's owner, once they take over (checkBewitched).
+    if (playing && this.state !== 'bewitched') this._payAtReveal(game);
+  }
+
+  checkBewitched(game) {
+    super.checkBewitched(game);
+    if (this.state === 'bewitched' && this.status === 'in_hand') this._payAtReveal(game);
+  }
+
+  endTurn(game) {
+    if (!this.queen_paid && this.status === 'in_hand' && this.state !== 'assassinated' &&
+      this.handle_player && this.withKing(game) && this.king(game).state === 'assassinated') {
+      this.handle_player.coins += QUEEN_BONUS;
+      this.queen_paid = true;
+    }
+    super.endTurn(game);
+  }
+
+  resetParams() { super.resetParams(); this.queen_paid = false; }
+  serialize() { return { ...super.serialize(), queen_paid: this.queen_paid }; }
+}
+
+export class Artist extends Character {
+  constructor() {
+    super();
+    this.name = 'Artist';
+    this.desc = 'Artist. Beautify up to two of your districts per turn: pay 1 gold and the district is worth 1 more — in cost, in points, and in the price to destroy or swap it. Each district can be beautified only once.';
+    this.isArtist = true;
+    this.number = 9;
+    this.pic_class = 'character20';
+    this.max_beautify = 2;
+    this.beautify_count = 0;
+  }
+
+  get canBeautifyMore() { return this.beautify_count < this.max_beautify; }
+
+  // Why a district can't be beautified right now, or '' if it can.
+  beautifyBlocker(district) {
+    const owner = this.handle_player;
+    if (!owner || district.player !== owner || district.status !== 'built') return 'Not your district';
+    if (district.beautified) return 'Already beautified';
+    if (!this.canBeautifyMore) return 'No beautifications left';
+    if (owner.coins < 1) return 'Needs 1 gold';
+    return '';
+  }
+
+  beautify(game, district) {
+    // After the income step, so a bewitched Artist's ability goes to the Witch.
+    if (!this.took || this.state === 'assassinated') return;
+    const why = this.beautifyBlocker(district);
+    if (why) { game.showError(why); return; }
+    this.handle_player.coins--;
+    district.beautify();
+    this.beautify_count++;
+  }
+
+  resetParams() { super.resetParams(); this.beautify_count = 0; }
+  serialize() { return { ...super.serialize(), beautify_count: this.beautify_count }; }
 }

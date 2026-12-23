@@ -55,7 +55,8 @@ export class Strategy {
   }
 
   dangerCharacters() {
-    let characters = this.game.characters.content.filter(c => c.player !== this.player);
+    // A face-up discard is known to be out of play.
+    let characters = this.game.characters.content.filter(c => c.player !== this.player && !c.open_discarded);
     const danger_characters = [];
     const in_round = ['choose', 'discard'].includes(this.game.phaze);
     if (in_round) characters = characters.filter(c => c.status === 'in_round');
@@ -190,7 +191,20 @@ export class Strategy {
       return characters.find(c => c.number === 8);
     if (((this.player.possible_characters.includes(4) && this.player.coins < 4) || this.player.hasDistrict('treasury') || this.player.hasDistrict('maproom')) && characters.find(c => c.name === 'Navigator'))
       return characters.find(c => c.name === 'Navigator');
+    if (characters.find(c => c.isArtist) && this.player.coins > 2 &&
+      this.player.districts.filter(d => !d.beautified).length >= 2)
+      return characters.find(c => c.isArtist);
     if (characters.find(c => c.name === 'Merchant')) return characters.find(c => c.name === 'Merchant');
+    return null;
+  }
+
+  // Queen + King in one hand is worth 3 gold: complete the pair when possible.
+  queenPairPick() {
+    const characters = this.game.characters.content.filter(c => c.status === 'in_round');
+    const queen = characters.find(c => c.isQueen);
+    const king = characters.find(c => c.number === 4);
+    if (queen && this.player.characters.find(c => c.number === 4)) return queen;
+    if (king && this.player.characters.find(c => c.isQueen) && Math.random() < 0.7) return king;
     return null;
   }
 
@@ -207,10 +221,10 @@ export class Strategy {
   }
 
   chooseStrategy() {
-    const char = (this.player.has_crown || this.player.characters.find(c => c.number === 1)) &&
+    const char = this.queenPairPick() || ((this.player.has_crown || this.player.characters.find(c => c.number === 1)) &&
       (!this.game.characters.content.find(c => c.name === 'Thief') || !this.isPossibleEnemyCharacter(2))
       ? (this.usefulCharacter() || this.randomCharacter())
-      : this.dangerCharacter(true);
+      : this.dangerCharacter(true));
     this.player.takeCharacter(char);
     this.game.changePhaze();
   }
@@ -426,7 +440,7 @@ export class Strategy {
       cc.useLab(lab_card);
     }
 
-    if (this.player.hasMuseum && (this.hasAllDublicates() || this.player.cards.length > 1 || this.endOfGame())) {
+    if (this.player.hasMuseum && this.player.cards.length && (this.hasAllDublicates() || this.player.cards.length > 1 || this.endOfGame())) {
       const mus_card = sortBy(this.player.cards, 'cost')[cc.name === 'Architect' || cc.name === 'Wizard' ? this.player.cards.length - 1 : 0];
       cc.underMuseum(this.game, mus_card);
     }
@@ -439,6 +453,7 @@ export class Strategy {
     if (cc.isWizard) this.wizardStrategy();
     if (cc.isDiplomat) this.diplomatStrategy();
     if (cc.isWarlord) this.warlordStrategy();
+    if (cc.isArtist) this.artistStrategy();
 
     if (this.player.hasArmory) this.armoryStrategy();
 
@@ -603,6 +618,19 @@ export class Strategy {
         }
         if (cc.swapped) return;
       }
+  }
+
+  // Each beautification is 1 gold for 1 point. Keep 1 gold for next round
+  // unless the game is about to end. Cheapest first: those are the ones the
+  // Warlord can destroy for (almost) nothing.
+  artistStrategy() {
+    const cc = this.game.currentCharacter;
+    const reserve = this.endOfGame() ? 0 : 1;
+    const targets = sortBy(this.player.districts.filter(d => !d.beautified && d.status === 'built'), 'cost');
+    for (const d of targets) {
+      if (!cc.canBeautifyMore || this.player.coins <= reserve) break;
+      cc.beautify(this.game, d);
+    }
   }
 
   coronationStrategy() {

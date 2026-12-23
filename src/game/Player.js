@@ -123,10 +123,12 @@ export class Player {
     const armory = this.districts.find(d => d.name === 'armory');
     if (!armory) return;
     armory.status = 'destroyed';
+    armory.unbeautify();
     armory.player = null;
     const ai = this.districts.indexOf(armory);
     if (ai > -1) this.districts.splice(ai, 1);
     district.status = 'destroyed';
+    district.unbeautify();
     if (district.player) {
       const district_owner = district.player;
       const di = district_owner.districts.indexOf(district);
