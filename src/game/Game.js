@@ -1,3 +1,4 @@
+/* global __APP_VERSION__ */
 import Swal from 'sweetalert2';
 import { Player } from './Player.js';
 import { Deck } from './Deck.js';
@@ -7,7 +8,7 @@ import { Strategy } from './Strategy.js';
 export class Game {
   constructor() {
     this.name = 'new game';
-    this.version = '2.2.0';
+    this.version = __APP_VERSION__; // from package.json (vite.config.js)
     this.player1 = null;
     this.player2 = null;
     this.player1_strategy = null;
